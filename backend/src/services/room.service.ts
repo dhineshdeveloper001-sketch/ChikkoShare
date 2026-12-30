@@ -6,7 +6,7 @@ export interface RoomState {
   token: string;
   createdAt: number;
   senderSocketId: string;
-  receiverSocketId: string | null;
+  receiverSocketIds: Set<string>;
   status: 'waiting' | 'connected' | 'transferring' | 'done';
   networkMode: NetworkMode | null;
   timeoutId: NodeJS.Timeout | null;
@@ -36,7 +36,7 @@ export function createRoom(socketId: string, onExpire: (roomId: string) => void)
     token,
     createdAt: Date.now(),
     senderSocketId: socketId,
-    receiverSocketId: null,
+    receiverSocketIds: new Set(),
     status: 'waiting',
     networkMode: null,
     timeoutId,

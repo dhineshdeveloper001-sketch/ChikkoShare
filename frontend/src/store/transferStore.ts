@@ -12,6 +12,15 @@ export interface FileTransferState {
   progress: number;       // 0-100
 }
 
+export interface ReceiverProgressState {
+  socketId: string;
+  name?: string; // Optional: Device name like 'Samsung S24'
+  progress: number;
+  speedBps: number;
+  etaSeconds: number;
+  status: TransferStatus;
+}
+
 interface TransferStoreState {
   role: 'sender' | 'receiver' | null;
 
@@ -26,6 +35,7 @@ interface TransferStoreState {
   overallStatus: TransferStatus;
   networkMode: NetworkMode;
   isPaused: boolean;
+  receivers: Record<string, ReceiverProgressState>;
 
   // Aggregated progress (for display)
   totalBytesTransferred: number;
@@ -43,6 +53,12 @@ interface TransferStoreState {
 
   updateFileProgress: (index: number, bytesAdded: number, speedBps: number) => void;
   setFileStatus: (index: number, status: TransferStatus) => void;
+  
+  // Multi-receiver methods
+  addReceiver: (socketId: string, name?: string) => void;
+  updateReceiverProgress: (socketId: string, bytesAdded: number, speedBps: number) => void;
+  setReceiverStatus: (socketId: string, status: TransferStatus) => void;
+  removeReceiver: (socketId: string) => void;
 
   setPaused: (v: boolean) => void;
   cancel: () => void;
@@ -64,6 +80,7 @@ export const useTransferStore = create<TransferStoreState>()(
       overallStatus: 'idle',
       networkMode: 'detecting',
       isPaused: false,
+      receivers: {},
       totalBytesTransferred: 0,
       overallSpeedBps: 0,
       overallEtaSeconds: 0,
@@ -127,6 +144,38 @@ export const useTransferStore = create<TransferStoreState>()(
         return { fileStates: newStates, currentFileIndex: nextIndex };
       }),
 
+      addReceiver: (socketId, name) => set((state) => ({
+        receivers: {
+          ...state.receivers,
+          [socketId]: { socketId, name, progress: 0, speedBps: 0, etaSeconds: 0, status: 'idle' }
+        }
+      })),
+
+      updateReceiverProgress: (socketId, bytesAdded, speedBps) => set((state) => {
+        const receiver = state.receivers[socketId];
+        if (!receiver) return {};
+        // Note: For actual total bytes per receiver, we need to track bytes transferred per receiver
+        // We'll calculate a simple progress here if we assume it's for the overall transfer for this receiver.
+        return {};
+      }),
+
+      setReceiverStatus: (socketId, status) => set((state) => {
+        const receiver = state.receivers[socketId];
+        if (!receiver) return {};
+        return {
+          receivers: {
+            ...state.receivers,
+            [socketId]: { ...receiver, status }
+          }
+        };
+      }),
+
+      removeReceiver: (socketId) => set((state) => {
+        const newReceivers = { ...state.receivers };
+        delete newReceivers[socketId];
+        return { receivers: newReceivers };
+      }),
+
       setPaused: (isPaused) => set({ isPaused }),
 
       cancel: () => set((state) => ({
@@ -160,6 +209,7 @@ export const useTransferStore = create<TransferStoreState>()(
           overallStatus: 'idle',
           networkMode: 'detecting',
           isPaused: false,
+          receivers: {},
           totalBytesTransferred: 0,
           overallSpeedBps: 0,
           overallEtaSeconds: 0,

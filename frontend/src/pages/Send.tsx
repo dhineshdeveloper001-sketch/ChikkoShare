@@ -94,7 +94,7 @@ const Send: React.FC = () => {
   const { roomId, token, peerConnected, networkMode } = useRoomStore();
   const {
     files, fileStates, overallStatus, overallSpeedBps, overallEtaSeconds,
-    totalBytesTransferred, totalBytes, isPaused, currentFileIndex,
+    totalBytesTransferred, totalBytes, isPaused, currentFileIndex, receivers
   } = useTransferStore();
 
   const [sendState, setSendState]   = useState<SendState>('picking');
@@ -364,19 +364,28 @@ const Send: React.FC = () => {
                 {formatSize(totalBytesTransferred)} / {formatSize(totalBytes)} transferred
               </p>
 
-              {/* Per-file status (compact) */}
-              {files.length > 1 && (
-                <div className="space-y-1.5 mb-6 max-h-28 overflow-y-auto">
-                  {fileStates.map((fs, i) => (
-                    <div key={i} className="flex items-center gap-2 text-xs">
-                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        fs.status === 'completed'    ? 'bg-emerald-400' :
-                        fs.status === 'transferring' ? 'bg-blue-400 animate-pulse' :
-                        fs.status === 'failed'       ? 'bg-red-400' :
-                        'bg-slate-600'
-                      }`} />
-                      <span className="truncate flex-1 text-slate-400">{fs.file.name}</span>
-                      <span className="text-slate-500 shrink-0">{Math.round(fs.progress)}%</span>
+              {/* Per-Receiver Progress */}
+              {Object.keys(receivers).length > 0 && (
+                <div className="space-y-4 mb-6">
+                  <h3 className="text-slate-300 text-sm font-semibold mb-2">Receivers</h3>
+                  {Object.values(receivers).map((rcv) => (
+                    <div key={rcv.socketId} className="flex flex-col gap-1 text-sm">
+                      <div className="flex items-center gap-2 text-slate-300">
+                        {rcv.progress === 100 ? (
+                          <FiCheck className="text-emerald-400" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                        )}
+                        <span>{rcv.name || `Device (${rcv.socketId.slice(0, 4)})`}</span>
+                        <span className="ml-auto text-slate-400 font-medium">{Math.round(rcv.progress)}%</span>
+                      </div>
+                      <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
+                        <motion.div
+                          className="h-full rounded-full bg-blue-500"
+                          style={{ width: `${rcv.progress}%` }}
+                          transition={{ ease: 'linear', duration: 0.25 }}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>

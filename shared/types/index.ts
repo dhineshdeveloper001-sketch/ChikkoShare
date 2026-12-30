@@ -55,8 +55,8 @@ export interface SignalingMessage {
 // ── Socket event interfaces ───────────────────────────────────────────────────
 export interface ServerToClientEvents {
   // Room lifecycle
-  room_joined:   (data: { receiverSocketId: string }) => void;
-  peer_disconnected: () => void;
+  receiver_joined:   (data: { receiverSocketId: string }) => void;
+  peer_disconnected: (data: { socketId: string }) => void;
   room_error:    (message: string) => void;
 
   // WebRTC signaling
@@ -139,3 +139,24 @@ export type TransferStatus =
   | 'failed'
   | 'cancelled'
   | 'cleanup';
+
+// ── Strict FSM State ──────────────────────────────────────────────────────────
+export type FSMState =
+  | 'Idle'
+  | 'Room Created'
+  | 'Receiver Joined'
+  | 'Approved'
+  | 'Offer Sent'
+  | 'Answer Received'
+  | 'ICE Connected'
+  | 'Peer Connected'
+  | 'DataChannel Open'
+  | 'Metadata Sent'
+  | 'Metadata ACK'
+  | 'Ready'
+  | 'Transfer Started'
+  | 'Transferring'
+  | 'Completed'
+  | 'Verified'
+  | 'Disconnected';
+

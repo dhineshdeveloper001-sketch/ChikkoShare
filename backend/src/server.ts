@@ -201,16 +201,16 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
     if (data.token !== 'manual' && room.token !== data.token) {
       return callback({ error: 'Invalid code or link.' });
     }
-    if (room.receiverSocketId !== null) {
-      return callback({ error: 'Someone is already connected to this room.' });
+    if (room.receiverSocketIds.has(socket.id)) {
+      return callback({ error: 'You are already connected to this room.' });
     }
 
-    room.receiverSocketId = socket.id;
+    room.receiverSocketIds.add(socket.id);
     room.status = 'connected';
     socket.join(data.roomId);
 
     callback({});
-    io.to(room.senderSocketId).emit('room_joined', { receiverSocketId: socket.id });
+    io.to(room.senderSocketId).emit('receiver_joined', { receiverSocketId: socket.id });
   }));
 
   // ── Signaling relay (WebRTC) ──────────────────────────────────────────────
@@ -222,7 +222,7 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
     if (!room) return;
     
     // Ensure the sender is actually part of the room
-    if (room.senderSocketId !== socket.id && room.receiverSocketId !== socket.id) return;
+    if (room.senderSocketId !== socket.id && !room.receiverSocketIds.has(socket.id)) return;
 
     msg.senderSocketId = socket.id;
     if (msg.targetSocketId) {
@@ -236,7 +236,7 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
   socket.on('report_network_mode', withThrottle((data) => {
     if (!data.roomId || !data.mode) return;
     const room = getRoom(data.roomId);
-    if (!room || (room.senderSocketId !== socket.id && room.receiverSocketId !== socket.id)) return;
+    if (!room || (room.senderSocketId !== socket.id && !room.receiverSocketIds.has(socket.id))) return;
     
     room.networkMode = data.mode;
     io.to(data.roomId).emit('network_mode_set', data.mode);
@@ -249,8 +249,8 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
     if (!room || room.senderSocketId !== socket.id) return;
     
     room.status = 'transferring';
-    if (room.receiverSocketId) {
-      io.to(room.receiverSocketId).emit('cloud_upload_started', {
+    for (const receiverId of room.receiverSocketIds) {
+      io.to(receiverId).emit('cloud_upload_started', {
         files: data.files,
         totalBytes: data.totalBytes,
       });
@@ -264,8 +264,8 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
     if (!room || room.senderSocketId !== socket.id) return;
     
     room.status = 'transferring';
-    if (room.receiverSocketId) {
-      io.to(room.receiverSocketId).emit('cloud_download_ready', {
+    for (const receiverId of room.receiverSocketIds) {
+      io.to(receiverId).emit('cloud_download_ready', {
         downloadToken: data.downloadToken,
         expiresAt:     data.expiresAt,
         fileIndex:     data.fileIndex,
@@ -281,7 +281,7 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
   socket.on('integrity_check_result', withThrottle((data) => {
     if (!data.roomId) return;
     const room = getRoom(data.roomId);
-    if (!room || room.receiverSocketId !== socket.id) return;
+    if (!room || !room.receiverSocketIds.has(socket.id)) return;
     
     io.to(room.senderSocketId).emit('integrity_check_result', data);
   }));
@@ -297,7 +297,7 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
   socket.on('disconnect', () => {
     eventThrottler.delete(socket.id);
     for (const room of getAllRooms()) {
-      if (room.senderSocketId === socket.id || room.receiverSocketId === socket.id) {
+      if (room.senderSocketId === socket.id || room.receiverSocketIds.has(socket.id)) {
         handleUserLeave(socket.id, room.id, false);
       }
     }
@@ -319,10 +319,12 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
           deleteRoom(roomId);
         }, 5 * 60 * 1000);
       }
-    } else if (room.receiverSocketId === socketId) {
-      room.receiverSocketId = null;
-      room.status = 'waiting';
-      io.to(room.senderSocketId).emit('peer_disconnected');
+    } else if (room.receiverSocketIds.has(socketId)) {
+      room.receiverSocketIds.delete(socketId);
+      if (room.receiverSocketIds.size === 0) {
+        room.status = 'waiting';
+      }
+      io.to(room.senderSocketId).emit('peer_disconnected', { socketId });
     }
   }
 });
